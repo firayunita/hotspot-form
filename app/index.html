@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#c62828">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Hotspot Alert KLK</title>
+<style>
+:root{--bg:#f6f6f4;--card:#fff;--tx:#1d1d1b;--mut:#6b6b66;--red:#c62828;--ok:#1a7f37;--bd:#e3e3df}
+@media(prefers-color-scheme:dark){:root{--bg:#161615;--card:#222221;--tx:#f0f0ec;--mut:#a3a39d;--bd:#363634}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-bottom:40px}
+header{background:var(--red);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:18px}header small{opacity:.85}
+main{padding:0 16px;max-width:720px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-top:14px}
+h2{font-size:15px;margin:0 0 8px}
+button{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:var(--red);color:#fff;font-weight:600}
+button.sec{background:transparent;color:var(--red);border:1px solid var(--red)}
+.pt{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
+.pt:last-child{border:0}.pt input{width:20px;height:20px}
+input[type=search]{width:100%;padding:10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit;margin-bottom:6px}
+.hs{padding:10px 0;border-bottom:1px solid var(--bd)}.hs:last-child{border:0}
+.hs b{display:block}.m{color:var(--mut);font-size:13px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--bd);margin-right:4px}
+.new{color:#fff;background:var(--red);border-color:var(--red)}
+a{color:var(--red);font-weight:600}.box{max-height:300px;overflow:auto}
+#st{font-size:13px;color:var(--mut);margin-top:8px}
+</style>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+</head><body>
+<header><h1>🔥 Hotspot Alert KLK</h1><small id="sub">Pantauan hotspot per PT</small></header>
+<main>
+ <div class="card" id="notifCard">
+  <h2>1. Aktifkan notifikasi</h2>
+  <div class="m">Pilih PT yang ingin dipantau, lalu izinkan notifikasi. Notifikasi masuk saat ada hotspot baru.</div>
+  <p><button id="btnNotif">Aktifkan notifikasi</button></p>
+  <div id="st"></div>
+ </div>
+ <div class="card">
+  <h2>2. PT yang dipantau</h2>
+  <input type="search" id="q" placeholder="Cari PT...">
+  <div class="box" id="ptList"></div>
+ </div>
+ <div class="card">
+  <h2>3. Hotspot 2 hari terakhir</h2>
+  <p style="margin:0 0 8px"><button class="sec" id="btnRef">Muat ulang</button>
+  <a href="../index.html" style="margin-left:10px">Isi laporan lapangan →</a></p>
+  <div id="list" class="m">Memuat…</div>
+ </div>
+</main>
+<script>
+// ====== KONFIGURASI (isi sekali) ======
+const CFG = {
+  ONESIGNAL_APP_ID: '3258f125-a07f-4022-a0c2-b3cff987b197',
+  API_HOTSPOT: 'https://n8niotriau.duckdns.org/webhook/hotspot-baru'
+};
+// ======================================
+const PT = ["PT. Tekukur Indah", "PT. Malindomas Perkebunan", "PT. Hutan Hijau Mas", "PT. Jabontara Eka Karsa", "PT. Putra Bongan Jaya", "PT. Sinergi Agro Industri", "PT. Indonesia Plantation Synergy", "PT. Karya Bakti Sejahtera Agrotama", "PT. Mulia Agro Permai", "PT. Menteng Jaya Sawit Perdana", "PT. Karya Makmur Abadi", "PT. Prima Bahagia Permai", "PT. Satu Sembilan Delapan", "PT. Adei Plantation and Industry (Nilo)", "PT. Alam Karya Sejahtera", "PT. Agro Makmur Abadi", "PT. Bumi Makmur Sejahtera Jaya", "PT. Langkat Nusantara Kepong", "PT. Prima Alumga", "PT. Parit Sembada", "PT. Pinang Witmas Sejati", "PT. Sekarbumi Alamlestari", "PT. Safari Riau", "PT. Steelindo Wahana Perkasa", "PT. Adei Plantation and Industry (Mandau)", "PT. Steelindo Wahana Perkasa (LM)", "PT. Maju Kalimantan Hadapan", "PT. Sawit Prima Sakti", "PT. Tunas Tani Tutus"];
+const slug = s => 'pt_' + String(s).toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+const $ = id => document.getElementById(id);
+let mine = new Set(JSON.parse(localStorage.getItem('pt_mine')||'[]'));
+let OS = null;
+
+function renderPT(){
+  const f = $('q').value.toLowerCase();
+  $('ptList').innerHTML = PT.filter(p=>p.toLowerCase().includes(f)).map(p=>
+    `<label class="pt"><input type="checkbox" data-p="${p}" ${mine.has(p)?'checked':''}><span>${p}</span></label>`).join('');
+}
+$('q').oninput = renderPT;
+$('ptList').onchange = async e => {
+  const p = e.target.dataset.p; if(!p) return;
+  e.target.checked ? mine.add(p) : mine.delete(p);
+  localStorage.setItem('pt_mine', JSON.stringify([...mine]));
+  if(OS){ try{ e.target.checked ? OS.User.addTag(slug(p),'1') : OS.User.removeTag(slug(p)); }catch(_){} }
+  loadList();
+};
+function syncTags(){
+  if(!OS) return;
+  const t = {}; PT.forEach(p=>{ if(mine.has(p)) t[slug(p)]='1'; });
+  try{ OS.User.addTags(t); PT.filter(p=>!mine.has(p)).forEach(p=>OS.User.removeTag(slug(p))); }catch(_){}
+}
+function status(){
+  if(!OS){ $('st').textContent='Menyiapkan layanan notifikasi…'; return; }
+  const on = OS.User.PushSubscription.optedIn;
+  $('st').textContent = on ? '✅ Notifikasi aktif di perangkat ini.' : 'Notifikasi belum aktif.';
+  $('btnNotif').textContent = on ? 'Notifikasi aktif' : 'Aktifkan notifikasi';
+}
+$('btnNotif').onclick = async () => {
+  if(!OS){ alert('Layanan notifikasi belum siap. Coba lagi sebentar.'); return; }
+  await OS.Notifications.requestPermission(); syncTags(); status();
+};
+window.OneSignalDeferred = window.OneSignalDeferred || [];
+OneSignalDeferred.push(async function(O){
+  if(CFG.ONESIGNAL_APP_ID.startsWith('ISI_')){ $('st').textContent='App ID OneSignal belum diisi.'; return; }
+  const scope = new URL('./', location.href).pathname;
+  await O.init({ appId: CFG.ONESIGNAL_APP_ID, serviceWorkerPath: scope+'OneSignalSDKWorker.js',
+                 serviceWorkerParam:{scope}, notifyButton:{enable:false} });
+  OS = O; syncTags(); status();
+  O.User.PushSubscription.addEventListener('change', status);
+});
+
+async function loadList(){
+  $('list').textContent = 'Memuat…';
+  try{
+    const r = await fetch(CFG.API_HOTSPOT+'?days=2'); const all = await r.json();
+    const rows = all.filter(h => !mine.size || mine.has(h.company));
+    if(!rows.length){ $('list').textContent = mine.size ? 'Tidak ada hotspot di PT pilihanmu.' : 'Tidak ada hotspot.'; return; }
+    $('list').innerHTML = rows.map(h=>{
+      const g = `https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lon}`;
+      return `<div class="hs"><b>${h.company}</b>
+        <span class="tag ${h.early?'':'new'}">${h.early?'Sudah early notif':'Baru'}</span><span class="tag">${h.status||'-'}</span>
+        <div class="m">${h.date} · ${h.time||'-'} UTC · ${h.satelit||'-'}</div>
+        <a href="${g}" target="_blank" rel="noopener">${(+h.lat).toFixed(5)}, ${(+h.lon).toFixed(5)} – buka peta</a></div>`;
+    }).join('');
+    $('sub').textContent = rows.length+' hotspot · diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){ $('list').textContent='Gagal memuat data: '+e.message; }
+}
+$('btnRef').onclick = loadList;
+renderPT(); loadList();
+</script></body></html>

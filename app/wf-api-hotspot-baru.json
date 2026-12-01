@@ -1,0 +1,118 @@
+{
+ "name": "API - Hotspot Baru (untuk PWA)",
+ "nodes": [
+  {
+   "id": "fd8115a7-9f73-4413-b2d0-94359039fa1e",
+   "name": "Webhook GET hotspot-baru",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "parameters": {
+    "httpMethod": "GET",
+    "path": "hotspot-baru",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "position": [
+    0,
+    0
+   ]
+  },
+  {
+   "id": "f9fef9a1-0a8a-4ce6-8d31-a20bebe77410",
+   "name": "Query Hotspot Terbaru",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "parameters": {
+    "operation": "executeQuery",
+    "options": {},
+    "query": "SELECT \"Company_Name\" AS company, \"Date\"::text AS date, \"Time\"::text AS time,\n  \"Latitude\"::float AS lat, \"Longitude\"::float AS lon, \"Status\" AS status, \"Satelit\" AS satelit,\n  (early_sent_at IS NOT NULL) AS early\nFROM hotspot_log\nWHERE \"Date\"::date >= CURRENT_DATE - LEAST(GREATEST(COALESCE(NULLIF('{{ $json.query.days }}','')::int, 2), 1), 14)\nORDER BY \"Date\"::date DESC, \"Time\" DESC\nLIMIT 500;"
+   },
+   "position": [
+    240,
+    0
+   ],
+   "credentials": {
+    "postgres": {
+     "id": "GANTI_CREDENTIAL_POSTGRES",
+     "name": "Postgres account 2"
+    }
+   },
+   "alwaysOutputData": true
+  },
+  {
+   "id": "eb3e083f-cd24-40f7-b354-f43180a377b8",
+   "name": "Format",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "return [{ json: { result: $input.all().map(i => i.json).filter(r => r.company) } }];"
+   },
+   "position": [
+    480,
+    0
+   ]
+  },
+  {
+   "id": "9a310eab-99a7-4b2c-82ae-6f1fe489bcd5",
+   "name": "Respond",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json.result) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Access-Control-Allow-Origin",
+        "value": "*"
+       }
+      ]
+     }
+    }
+   },
+   "position": [
+    720,
+    0
+   ]
+  }
+ ],
+ "connections": {
+  "Webhook GET hotspot-baru": {
+   "main": [
+    [
+     {
+      "node": "Query Hotspot Terbaru",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Query Hotspot Terbaru": {
+   "main": [
+    [
+     {
+      "node": "Format",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Format": {
+   "main": [
+    [
+     {
+      "node": "Respond",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ }
+}

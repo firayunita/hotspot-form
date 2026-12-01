@@ -57,6 +57,8 @@ const CFG = {
   API_HOTSPOT: 'https://n8niotriau.duckdns.org/webhook/hotspot-baru'
 };
 // ======================================
+window.__logs=[];
+['log','info','warn','error','debug'].forEach(k=>{const o=console[k]; console[k]=function(...a){try{window.__logs.push(k+': '+a.map(x=>typeof x==='string'?x:(x&&x.message)||JSON.stringify(x)).join(' ').slice(0,180)); if(window.__logs.length>14) window.__logs.shift();}catch(_){} o.apply(console,a);};});
 const PT = ["PT. Tekukur Indah", "PT. Malindomas Perkebunan", "PT. Hutan Hijau Mas", "PT. Jabontara Eka Karsa", "PT. Putra Bongan Jaya", "PT. Sinergi Agro Industri", "PT. Indonesia Plantation Synergy", "PT. Karya Bakti Sejahtera Agrotama", "PT. Mulia Agro Permai", "PT. Menteng Jaya Sawit Perdana", "PT. Karya Makmur Abadi", "PT. Prima Bahagia Permai", "PT. Satu Sembilan Delapan", "PT. Adei Plantation and Industry (Nilo)", "PT. Alam Karya Sejahtera", "PT. Agro Makmur Abadi", "PT. Bumi Makmur Sejahtera Jaya", "PT. Langkat Nusantara Kepong", "PT. Prima Alumga", "PT. Parit Sembada", "PT. Pinang Witmas Sejati", "PT. Sekarbumi Alamlestari", "PT. Safari Riau", "PT. Steelindo Wahana Perkasa", "PT. Adei Plantation and Industry (Mandau)", "PT. Steelindo Wahana Perkasa (LM)", "PT. Maju Kalimantan Hadapan", "PT. Sawit Prima Sakti", "PT. Tunas Tani Tutus"];
 const slug = s => 'pt_' + String(s).toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
 const $ = id => document.getElementById(id);
@@ -111,6 +113,7 @@ function diag(extra){
   }catch(e){ l.push('Error baca ID: ' + e.message); } }
   else l.push('OneSignal: belum siap');
   if(extra) l.push(extra);
+  if(window.__logs && window.__logs.length) l.push('--- log ---\n' + window.__logs.slice(-10).join('\n'));
   el.textContent = l.join('\n');
 }
 setInterval(diag, 3000);
@@ -128,6 +131,7 @@ window.OneSignalDeferred = window.OneSignalDeferred || [];
 OneSignalDeferred.push(async function(O){
   if(CFG.ONESIGNAL_APP_ID.startsWith('ISI_')){ $('st').textContent='App ID OneSignal belum diisi.'; return; }
   try{
+    try{ O.Debug.setLogLevel('trace'); }catch(_){}
     const scope = new URL('./', location.href).pathname;
     await O.init({ appId: CFG.ONESIGNAL_APP_ID, serviceWorkerPath: scope+'OneSignalSDKWorker.js',
                    serviceWorkerParam:{scope}, notifyButton:{enable:false} });
@@ -142,6 +146,7 @@ async function loadList(){
   $('list').textContent = 'Memuat…';
   try{
     const r = await fetch(CFG.API_HOTSPOT+'?days=2'); const all = await r.json();
+    if(!Array.isArray(all)) throw new Error('Respon API bukan daftar hotspot: ' + JSON.stringify(all).slice(0,140));
     const rows = all.filter(h => !mine.size || mine.has(h.company));
     if(!rows.length){ $('list').textContent = mine.size ? 'Tidak ada hotspot di PT pilihanmu.' : 'Tidak ada hotspot.'; return; }
     $('list').innerHTML = rows.map(h=>{

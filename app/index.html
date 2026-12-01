@@ -38,6 +38,7 @@ a{color:var(--red);font-weight:600}.box{max-height:300px;overflow:auto}
  </div>
  <div class="card">
   <h2>2. PT yang dipantau</h2>
+  <p style="margin:0 0 8px"><button class="sec" id="btnAll">Pilih semua</button> <button class="sec" id="btnNone">Hapus semua</button></p>
   <input type="search" id="q" placeholder="Cari PT...">
   <div class="box" id="ptList"></div>
  </div>
@@ -71,14 +72,29 @@ $('ptList').onchange = async e => {
   const p = e.target.dataset.p; if(!p) return;
   e.target.checked ? mine.add(p) : mine.delete(p);
   localStorage.setItem('pt_mine', JSON.stringify([...mine]));
-  if(OS){ try{ e.target.checked ? OS.User.addTag(slug(p),'1') : OS.User.removeTag(slug(p)); }catch(_){} }
+  syncTags();
   loadList();
 };
 function syncTags(){
   if(!OS) return;
-  const t = {}; PT.forEach(p=>{ if(mine.has(p)) t[slug(p)]='1'; });
-  try{ OS.User.addTags(t); PT.filter(p=>!mine.has(p)).forEach(p=>OS.User.removeTag(slug(p))); }catch(_){}
+  try{
+    const all = mine.size === PT.length;
+    if(all){ OS.User.addTag('pt_all','1'); PT.forEach(p=>OS.User.removeTag(slug(p))); }
+    else {
+      OS.User.removeTag('pt_all');
+      const t = {}; PT.forEach(p=>{ if(mine.has(p)) t[slug(p)]='1'; });
+      if(Object.keys(t).length) OS.User.addTags(t);
+      PT.filter(p=>!mine.has(p)).forEach(p=>OS.User.removeTag(slug(p)));
+    }
+  }catch(_){}
 }
+function setAll(on){
+  mine = on ? new Set(PT) : new Set();
+  localStorage.setItem('pt_mine', JSON.stringify([...mine]));
+  renderPT(); syncTags(); loadList();
+}
+$('btnAll').onclick = () => setAll(true);
+$('btnNone').onclick = () => setAll(false);
 function status(){
   if(!OS){ $('st').textContent='Menyiapkan layanan notifikasi…'; return; }
   const on = OS.User.PushSubscription.optedIn;

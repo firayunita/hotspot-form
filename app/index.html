@@ -48,6 +48,7 @@ a{color:var(--red);font-weight:600}.box{max-height:300px;overflow:auto}
   <a href="../index.html" style="margin-left:10px">Isi laporan lapangan →</a></p>
   <div id="list" class="m">Memuat…</div>
  </div>
+<div class="card"><h2>Diagnostik</h2><pre id="diag" style="white-space:pre-wrap;word-break:break-all;font-size:12px;margin:0"></pre></div>
 </main>
 <script>
 // ====== KONFIGURASI (isi sekali) ======
@@ -95,6 +96,24 @@ function setAll(on){
 }
 $('btnAll').onclick = () => setAll(true);
 $('btnNone').onclick = () => setAll(false);
+function diag(extra){
+  const el = $('diag'); if(!el) return;
+  const l = [];
+  l.push('Mode: ' + (window.navigator.standalone ? 'App Layar Utama' : 'Tab browser'));
+  l.push('Izin notifikasi: ' + (('Notification' in window) ? Notification.permission : 'tidak didukung'));
+  l.push('Service worker: ' + ('serviceWorker' in navigator ? 'didukung' : 'tidak didukung'));
+  l.push('Alamat: ' + location.href);
+  if(window.__osErr) l.push('Error: ' + window.__osErr);
+  if(OS){ try{
+    l.push('OneSignal ID: ' + (OS.User.onesignalId || '-'));
+    l.push('Subscription ID: ' + (OS.User.PushSubscription.id || '-'));
+    l.push('optedIn: ' + OS.User.PushSubscription.optedIn);
+  }catch(e){ l.push('Error baca ID: ' + e.message); } }
+  else l.push('OneSignal: belum siap');
+  if(extra) l.push(extra);
+  el.textContent = l.join('\n');
+}
+setInterval(diag, 3000);
 function status(){
   if(!OS){ $('st').textContent='Menyiapkan layanan notifikasi…'; return; }
   const on = OS.User.PushSubscription.optedIn;
@@ -108,12 +127,16 @@ $('btnNotif').onclick = async () => {
 window.OneSignalDeferred = window.OneSignalDeferred || [];
 OneSignalDeferred.push(async function(O){
   if(CFG.ONESIGNAL_APP_ID.startsWith('ISI_')){ $('st').textContent='App ID OneSignal belum diisi.'; return; }
-  const scope = new URL('./', location.href).pathname;
-  await O.init({ appId: CFG.ONESIGNAL_APP_ID, serviceWorkerPath: scope+'OneSignalSDKWorker.js',
-                 serviceWorkerParam:{scope}, notifyButton:{enable:false} });
-  OS = O; syncTags(); status();
-  O.User.PushSubscription.addEventListener('change', status);
+  try{
+    const scope = new URL('./', location.href).pathname;
+    await O.init({ appId: CFG.ONESIGNAL_APP_ID, serviceWorkerPath: scope+'OneSignalSDKWorker.js',
+                   serviceWorkerParam:{scope}, notifyButton:{enable:false} });
+    OS = O; syncTags(); status(); diag();
+    O.User.PushSubscription.addEventListener('change', () => { status(); diag(); });
+  }catch(e){ window.__osErr = 'Init gagal: ' + (e && e.message || e); $('st').textContent = window.__osErr; diag(); }
 });
+window.addEventListener('error', e => { window.__osErr = (e.message||'error') ; diag(); });
+window.addEventListener('unhandledrejection', e => { window.__osErr = 'Promise: ' + (e.reason && e.reason.message || e.reason); diag(); });
 
 async function loadList(){
   $('list').textContent = 'Memuat…';
